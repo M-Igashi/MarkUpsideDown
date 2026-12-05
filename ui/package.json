@@ -15,7 +15,7 @@
     "@codemirror/lint": "^6.9.8",
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.0",
+    "@codemirror/view": "^6.44.2",
     "dompurify": "^3.5.0",
     "highlight.js": "^11.12.0",
     "idiomorph": "^0.8.0",
