@@ -21,7 +21,7 @@
     "idiomorph": "^0.8.0",
     "katex": "^0.19.1",
     "marked": "^18.3.0",
-    "mermaid": "^12.3.0"
+    "mermaid": "^12.4.1"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
