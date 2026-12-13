@@ -1489,18 +1489,15 @@ function showEntryContextMenu(event: MouseEvent, entry: DirEntry) {
       showTagPopover(event.clientX, event.clientY, [entry.path], () => refreshTree());
     },
   });
-  const entryTags = getFileTags(entry.path);
-  if (entryTags.length > 0) {
-    for (const t of entryTags) {
-      items.push({
-        label: `Filter by "${t}"`,
-        action: () => {
-          tagFilter = t;
-          updateTagFilterBadge();
-          refreshTree();
-        },
-      });
-    }
+  for (const t of getFileTags(entry.path)) {
+    items.push({
+      label: `Filter by "${t}"`,
+      action: () => {
+        tagFilter = t;
+        updateTagFilterBadge();
+        refreshTree();
+      },
+    });
   }
   items.push(null);
 
