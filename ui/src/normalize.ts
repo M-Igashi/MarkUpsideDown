@@ -1,6 +1,10 @@
 import {
+  type Align,
+  cellAlignment,
   findCodeBlockRanges,
+  formatSepCell,
   isInCodeBlock,
+  isSeparatorCell,
   isValidYamlLine,
   mapOutsideInlineCode,
   parseHeadings,
@@ -171,31 +175,6 @@ function normalizeListMarkers(text: string): string {
 
 // --- Table reformatting ---
 
-/** Extract alignment from a separator cell (e.g. `:---:` → "center"). */
-function cellAlignment(cell: string): "left" | "right" | "center" | "none" {
-  const t = cell.trim();
-  const left = t.startsWith(":");
-  const right = t.endsWith(":");
-  if (left && right) return "center";
-  if (right) return "right";
-  if (left) return "left";
-  return "none";
-}
-
-/** Build a separator cell with proper alignment markers for a given width. */
-function formatSepCell(align: "left" | "right" | "center" | "none", width: number): string {
-  switch (align) {
-    case "left":
-      return ":" + "-".repeat(width - 1);
-    case "right":
-      return "-".repeat(width - 1) + ":";
-    case "center":
-      return ":" + "-".repeat(width - 2) + ":";
-    default:
-      return "-".repeat(width);
-  }
-}
-
 /** Display width of a cell: counts `\|` as 1 character (the rendered pipe). */
 function displayWidth(cell: string): number {
   return cell.replace(/\\\|/g, "|").length;
@@ -236,15 +215,12 @@ function reformatTables(text: string): string {
     // Determine column count from header
     const colCount = rows[0].length;
 
-    // Check if row 2 is a valid separator
-    const isSeparator = (row: string[]) => row.every((cell) => /^:?-{1,}:?$/.test(cell.trim()));
-
     const headerRow = rows[0];
     let sepRow: string[];
     let dataRows: string[][];
-    let alignments: ReturnType<typeof cellAlignment>[];
+    let alignments: Align[];
 
-    if (rows.length > 1 && isSeparator(rows[1])) {
+    if (rows.length > 1 && rows[1].every(isSeparatorCell)) {
       sepRow = rows[1];
       alignments = sepRow.map((cell) => cellAlignment(cell));
       dataRows = rows.slice(2);

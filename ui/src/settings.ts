@@ -133,13 +133,15 @@ function markSetupDone() {
 let currentTestStatus: WorkerStatus | null = null; // cached last test result
 let lastTestedUrl: string | null = null; // URL that produced currentTestStatus
 
-/** Cache a health-test result and persist render availability, so SPA
- * auto-render keeps working on fresh launches before any test runs. */
-function cacheTestStatus(status: WorkerStatus, testedUrl: string) {
+/** Test the Worker and cache the result. Render availability is persisted,
+ * so SPA auto-render keeps working on fresh launches before any test runs. */
+async function testWorker(workerUrl: string, workerKey: string | null): Promise<WorkerStatus> {
+  const status = await invoke<WorkerStatus>("test_worker_url", { workerUrl, workerKey });
   currentTestStatus = status;
-  lastTestedUrl = testedUrl;
+  lastTestedUrl = workerUrl;
   setStorageBool(KEY_RENDER_AVAILABLE, Boolean(status.render_available));
   window.dispatchEvent(new Event(WORKER_STATUS_EVENT));
+  return status;
 }
 
 /** Fired on `window` when the Worker URL or its last health result changes. */
@@ -192,11 +194,7 @@ export async function refreshWorkerHealth() {
   const url = getWorkerUrl();
   if (!url) return;
   try {
-    const status = await invoke<WorkerStatus>("test_worker_url", {
-      workerUrl: url,
-      workerKey: getWorkerKey(),
-    });
-    cacheTestStatus(status, url);
+    await testWorker(url, getWorkerKey());
   } catch {
     currentTestStatus = null;
     window.dispatchEvent(new Event(WORKER_STATUS_EVENT));
@@ -475,11 +473,7 @@ async function startAutoSetup(
   update("verify", "running");
   urlInput.value = workerUrl;
   try {
-    const testStatus = await invoke<WorkerStatus>("test_worker_url", {
-      workerUrl,
-      workerKey,
-    });
-    cacheTestStatus(testStatus, workerUrl);
+    const testStatus = await testWorker(workerUrl, workerKey);
     if (testStatus.reachable) {
       update("verify", "done");
       if (testStatus.crawl_available) {
@@ -997,11 +991,7 @@ export function showSettings({
       setResult(updateResult, "ok", `Worker updated successfully: ${newUrl}`);
       urlInput.value = newUrl;
       // Re-test to refresh capabilities
-      const status = await invoke<WorkerStatus>("test_worker_url", {
-        workerUrl: newUrl,
-        workerKey,
-      });
-      cacheTestStatus(status, newUrl);
+      const status = await testWorker(newUrl, workerKey);
       renderFeatureList(featureList, status);
       showUpdateButton(status);
       if (status.reachable && !status.update_available) {
@@ -1028,11 +1018,7 @@ export function showSettings({
     setResult(testResult, "pending", "Connecting\u2026");
 
     try {
-      const status = await invoke<WorkerStatus>("test_worker_url", {
-        workerUrl: url,
-        workerKey: keyInput.value.trim() || null,
-      });
-      cacheTestStatus(status, url);
+      const status = await testWorker(url, keyInput.value.trim() || null);
 
       if (!status.reachable) {
         setResult(testResult, "error", status.error || "Cannot reach Worker");

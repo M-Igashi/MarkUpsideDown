@@ -200,6 +200,12 @@ async function commitChanges(mode: "staged" | "tracked") {
   }
 }
 
+/** Commit the staged files, or every tracked change when nothing is staged. */
+function commitDefault() {
+  const hasStaged = gitData?.files.some((f) => f.staged && !isHiddenFile(f.path));
+  commitChanges(hasStaged ? "staged" : "tracked");
+}
+
 async function revertCommit(commitHash: string) {
   if (!repoPath) return;
   try {
@@ -266,27 +272,27 @@ async function loadCommitDiff(commitHash: string): Promise<string> {
 
 // --- Render helpers ---
 
-const STATUS_MAP: Record<string, { label: string; cls: string; suffix: string }> = {
-  M: { label: "modified", cls: "git-modified", suffix: "modified" },
-  A: { label: "added", cls: "git-added", suffix: "added" },
-  D: { label: "deleted", cls: "git-deleted", suffix: "deleted" },
-  R: { label: "renamed", cls: "git-renamed", suffix: "renamed" },
-  C: { label: "copied", cls: "git-modified", suffix: "modified" },
-  "?": { label: "untracked", cls: "git-untracked", suffix: "untracked" },
+const STATUS_MAP: Record<string, { label: string; suffix: string }> = {
+  M: { label: "modified", suffix: "modified" },
+  A: { label: "added", suffix: "added" },
+  D: { label: "deleted", suffix: "deleted" },
+  R: { label: "renamed", suffix: "renamed" },
+  C: { label: "copied", suffix: "modified" },
+  "?": { label: "untracked", suffix: "untracked" },
 };
 
-const DEFAULT_STATUS = { label: "", cls: "git-modified", suffix: "modified" };
+const DEFAULT_STATUS = { label: "", suffix: "modified" };
 
 function statusLabel(status: string): string {
   return (STATUS_MAP[status] || DEFAULT_STATUS).label || status;
 }
 
-function statusClass(status: string): string {
-  return (STATUS_MAP[status] || DEFAULT_STATUS).cls;
-}
-
 function statusSuffix(status: string): string {
   return (STATUS_MAP[status] || DEFAULT_STATUS).suffix;
+}
+
+function statusClass(status: string): string {
+  return `git-${statusSuffix(status)}`;
 }
 
 export function createGitBadge(status: string): HTMLSpanElement {
@@ -344,18 +350,14 @@ function ensureBottom(): HTMLElement {
   textarea.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && commitMessage.trim()) {
       e.preventDefault();
-      const hasStaged = gitData?.files.some((f) => f.staged && !isHiddenFile(f.path));
-      commitChanges(hasStaged ? "staged" : "tracked");
+      commitDefault();
     }
   });
   commitArea.appendChild(textarea);
 
   commitBtnEl = document.createElement("button");
   commitBtnEl.className = "btn btn-primary btn-block git-commit-btn";
-  commitBtnEl.addEventListener("click", () => {
-    const hasStaged = gitData?.files.some((f) => f.staged && !isHiddenFile(f.path));
-    commitChanges(hasStaged ? "staged" : "tracked");
-  });
+  commitBtnEl.addEventListener("click", commitDefault);
   commitArea.appendChild(commitBtnEl);
 
   const actionRow = document.createElement("div");

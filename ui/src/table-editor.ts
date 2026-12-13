@@ -1,13 +1,19 @@
 import type { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { escapeHtml } from "./html-utils.ts";
-import { splitTableCells } from "./document-structure.ts";
+import {
+  type Align,
+  cellAlignment,
+  formatSepCell,
+  isSeparatorCell,
+  splitTableCells,
+} from "./document-structure.ts";
 
 // --- Markdown Table Parser ---
 
 interface TableData {
   headers: string[];
-  alignments: string[];
+  alignments: Align[];
   rows: string[][];
 }
 
@@ -25,16 +31,9 @@ function parseMarkdownTable(text: string): TableData | null {
     splitTableCells(line).map((c) => c.replace(/\\\|/g, "|"));
 
   const header = parseRow(lines[0]);
-  const sepLine = lines[1].trim();
-  if (!/^\|?[\s:]*-{3,}[\s:]*(\|[\s:]*-{3,}[\s:]*)*\|?$/.test(sepLine)) return null;
-
-  const alignments: string[] = parseRow(lines[1]).map((c) => {
-    const left = c.startsWith(":");
-    const right = c.endsWith(":");
-    if (left && right) return "center";
-    if (right) return "right";
-    return "left";
-  });
+  const sepCells = splitTableCells(lines[1]);
+  if (!sepCells.every(isSeparatorCell)) return null;
+  const alignments = sepCells.map(cellAlignment);
 
   const rows = lines.slice(2).map(parseRow);
   const colCount = header.length;
@@ -63,7 +62,7 @@ function generateMarkdownTable(table: TableData): string {
     return Math.max(3, ...cells.map((c) => escapeCell(c).length));
   });
 
-  const pad = (str: string, width: number, align: string): string => {
+  const pad = (str: string, width: number, align: Align): string => {
     const s = str || "";
     const diff = width - s.length;
     if (diff <= 0) return s;
@@ -78,18 +77,7 @@ function generateMarkdownTable(table: TableData): string {
   const formatRow = (cells: string[]): string =>
     "| " + cells.map((c, i) => pad(escapeCell(c), widths[i], alignments[i])).join(" | ") + " |";
 
-  const sepRow =
-    "| " +
-    widths
-      .map((w, i) => {
-        const dashes = "-".repeat(w);
-        const a = alignments[i];
-        if (a === "center") return ":" + dashes.slice(1, -1) + ":";
-        if (a === "right") return dashes.slice(0, -1) + ":";
-        return dashes;
-      })
-      .join(" | ") +
-    " |";
+  const sepRow = "| " + widths.map((w, i) => formatSepCell(alignments[i], w)).join(" | ") + " |";
 
   return [formatRow(headers), sepRow, ...rows.map(formatRow)].join("\n");
 }
@@ -135,7 +123,7 @@ function showTableEditor(editor: EditorView, existingTable: TableRange | null): 
   } else {
     table = {
       headers: ["Header 1", "Header 2", "Header 3"],
-      alignments: ["left", "left", "left"],
+      alignments: ["none", "none", "none"],
       rows: [["", "", ""]],
     };
   }
@@ -246,7 +234,8 @@ function showTableEditor(editor: EditorView, existingTable: TableRange | null): 
     if (target.tagName !== "INPUT") return;
     const input = target as HTMLInputElement;
     activeCol = parseInt(input.dataset.col!);
-    alignSelect.value = table.alignments[activeCol] || "left";
+    const align = table.alignments[activeCol];
+    alignSelect.value = !align || align === "none" ? "left" : align;
     focusValueOnEntry = input.value;
     focusSnapshot = structuredClone(table);
     input.select();
@@ -327,7 +316,7 @@ function showTableEditor(editor: EditorView, existingTable: TableRange | null): 
       renderGrid();
     } else if (action === "add-col") {
       table.headers.push(`Column ${colCount + 1}`);
-      table.alignments.push("left");
+      table.alignments.push("none");
       table.rows.forEach((r) => r.push(""));
       renderGrid();
     } else if (action === "del-row") {
@@ -343,7 +332,7 @@ function showTableEditor(editor: EditorView, existingTable: TableRange | null): 
 
   alignSelect.addEventListener("change", () => {
     snapshot();
-    table.alignments[activeCol] = alignSelect.value;
+    table.alignments[activeCol] = alignSelect.value as Align;
   });
 
   // Clipboard paste: multi-line or tab-separated text -> table cells
@@ -369,7 +358,7 @@ function showTableEditor(editor: EditorView, existingTable: TableRange | null): 
     const neededCols = focusedCol + pastedRows[0].length;
     while (table.headers.length < neededCols) {
       table.headers.push(`Column ${table.headers.length + 1}`);
-      table.alignments.push("left");
+      table.alignments.push("none");
       table.rows.forEach((r) => r.push(""));
     }
 

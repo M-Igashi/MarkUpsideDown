@@ -11,10 +11,9 @@ import {
   updateActiveTab,
 } from "./tabs.ts";
 import { getRootPath } from "./sidebar.ts";
-import { suppressNext } from "./file-watcher.ts";
+import { writeOwnFile } from "./file-watcher.ts";
 import { getDocumentStructure } from "./document-structure.ts";
 import { normalizeMarkdown } from "./normalize.ts";
-import { writeTextFile } from "./html-utils.ts";
 import { reloadTags } from "./tags.ts";
 import { getLintDiagnostics, isLintEnabled } from "./markdown-lint.ts";
 
@@ -172,8 +171,7 @@ export function initBridgeListeners() {
       const tab = getActiveTab();
       const content = editor.state.doc.toString();
       try {
-        suppressNext(path);
-        await writeTextFile(path, content);
+        await writeOwnFile(path, content);
         if (tab && getActiveTab()?.id === tab.id) {
           if (!currentFilePath) {
             updateActiveTab({ path, name: basename(path) });

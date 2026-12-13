@@ -82,6 +82,11 @@ export function isWithin(path: string, dir: string): boolean {
   return path === dir || path.startsWith(`${dir}/`);
 }
 
+/** Move `path` from under `from` to under `to`; null if it is not within `from`. */
+export function rebasePath(path: string, from: string, to: string): string | null {
+  return isWithin(path, from) ? to + path.slice(from.length) : null;
+}
+
 /** Path relative to the project root, or the path itself if outside the root. */
 export function relativeToRoot(root: string, path: string): string {
   return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
@@ -99,6 +104,13 @@ export function encodeLinkPath(path: string): string {
 /** Escape characters that would end Markdown link text early. */
 export function escapeLinkText(text: string): string {
   return text.replace(/[\\[\]]/g, "\\$&");
+}
+
+/** Markdown link `[name](relative path)` from `fromFile` (or the bare name if unsaved) to `toFile`. */
+export function markdownLinkTo(fromFile: string | null, toFile: string): string {
+  const text = escapeLinkText(stripExtension(basename(toFile)));
+  const target = fromFile ? buildRelativePath(fromFile, toFile) : basename(toFile);
+  return `[${text}](${encodeLinkPath(target)})`;
 }
 
 /** Compute a relative path from one file to another. */

@@ -1,3 +1,4 @@
+import { writeTextFile } from "./html-utils.ts";
 import type { Tab } from "./tabs.ts";
 
 const { invoke } = window.__TAURI__.core;
@@ -32,11 +33,25 @@ export function initFileWatcher(d: typeof deps) {
   startPolling();
 }
 
-export function suppressNext(filePath: string) {
-  suppressUntil.set(filePath, Date.now() + SUPPRESS_WINDOW_MS);
+const statKeyOf = (stat: FileStat) => `${stat.mtime_ms}:${stat.size}`;
+
+/**
+ * Write a file the app owns. The change is not reported as external, and the
+ * new stat is recorded so the next poll does not re-read the file.
+ */
+export async function writeOwnFile(path: string, content: string) {
+  suppressUntil.set(path, Date.now() + SUPPRESS_WINDOW_MS);
+  await writeTextFile(path, content);
+  // Another tab holding different content for this path (Save As, MCP save)
+  // must still see the write as a change and reload
+  const tab = deps.getTabByPath(path);
+  if (tab && tab.content !== content) return;
+  invoke<FileStat>("stat_file", { path })
+    .then((stat) => statKeys.set(path, statKeyOf(stat)))
+    .catch(() => {});
 }
 
-/** True while a path is inside the window opened by `suppressNext` (the app just wrote it). */
+/** True while a path is inside the window opened by `writeOwnFile` (the app just wrote it). */
 function isRecentlySuppressed(filePath: string): boolean {
   const until = suppressUntil.get(filePath);
   if (until && Date.now() < until) return true;
@@ -78,7 +93,7 @@ export async function checkExternalChange(tab: Tab) {
   if (!path || tab.savedContent === null || isRecentlySuppressed(path)) return;
   try {
     const stat = await invoke<FileStat>("stat_file", { path });
-    const statKey = `${stat.mtime_ms}:${stat.size}`;
+    const statKey = statKeyOf(stat);
     if (statKeys.get(path) === statKey) return;
     statKeys.set(path, statKey);
     const diskContent = await invoke<string>("read_text_file", { path });

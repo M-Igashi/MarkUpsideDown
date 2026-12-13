@@ -52,9 +52,9 @@ export const smartTypography = ViewPlugin.fromClass(
 
         tr.changes.iterChanges((_fromA, _toA, fromB, toB) => {
           if (toB - fromB !== 1) return;
-          // Every rule ends in "." or "-"; skip materializing the doc otherwise
-          const typed = update.state.doc.sliceString(fromB, toB);
-          if (typed !== "." && typed !== "-") return;
+          // Only materialize the doc when the text before the cursor completes a rule
+          const tail = update.state.doc.sliceString(Math.max(0, toB - 3), toB);
+          if (!rules.some((r) => tail.endsWith(r.match))) return;
           const found = findReplacement(update.state.doc.toString(), toB);
           if (!found) return;
           const { from, match, replace } = found;

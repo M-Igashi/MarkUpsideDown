@@ -3,6 +3,7 @@ import { Text } from "@codemirror/state";
 import { marked } from "marked";
 import {
   getDocumentStructure,
+  LINK_PATTERN,
   isInCodeBlock,
   type DocumentStructure,
 } from "./document-structure.ts";
@@ -152,8 +153,6 @@ function checkHeadings(structure: DocumentStructure, doc: LineDoc, diagnostics: 
     }
   }
 }
-
-const LINK_PATTERN = /\[([^\]]*)\]\(([^)]*)\)/g;
 
 function checkLinks(structure: DocumentStructure, doc: LineDoc, diagnostics: Diagnostic[]) {
   for (const link of structure.links) {
@@ -490,6 +489,19 @@ function checkNeedsBlankBefore(
   );
 }
 
+// marked.parseInline results by context snippet; the same snippets recur on every lint pass.
+const inlineHtmlCache = new Map<string, string>();
+
+function rendersAs(context: string, htmlTag: string): boolean {
+  let html = inlineHtmlCache.get(context);
+  if (html === undefined) {
+    if (inlineHtmlCache.size >= 1000) inlineHtmlCache.clear();
+    html = marked.parseInline(context) as string;
+    inlineHtmlCache.set(context, html);
+  }
+  return html.includes(`<${htmlTag}>`);
+}
+
 function checkEmphasisPattern(
   masked: string,
   re: RegExp,
@@ -509,8 +521,7 @@ function checkEmphasisPattern(
     const after = afterIdx < originalLine.length ? originalLine[afterIdx] : " ";
     const context = before + m[0] + after;
 
-    const html = marked.parseInline(context) as string;
-    if (html.includes(`<${htmlTag}>`)) continue;
+    if (rendersAs(context, htmlTag)) continue;
 
     // Emphasis failed to parse — determine the reason for a helpful message
     const content = m[1];

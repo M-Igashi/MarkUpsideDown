@@ -319,17 +319,11 @@ pub async fn fetch_page_title(
 ) -> Result<String> {
     let validated_url = validate_url(&url)?;
     confirm_private_fetch(&app, &validated_url).await?;
-    let response = client
+    let request = client
         .get(validated_url)
         .timeout(Duration::from_secs(10))
-        .header("Accept", "text/html")
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Failed to fetch: {}", describe_send_error(&e))))?;
-
-    if !response.status().is_success() {
-        return Err(AppError::Network(format!("HTTP {}", response.status())));
-    }
+        .header("Accept", "text/html");
+    let response = send_ok(request, "fetch").await?;
 
     let bytes = read_body_limited(response, MAX_TITLE_FETCH_SIZE, true).await?;
     let text = String::from_utf8_lossy(&bytes);
@@ -351,16 +345,8 @@ pub async fn download_image(
     let validated_url = validate_url(&url)?;
     let validated_path = validate_new_path(&dest_path)?;
     confirm_private_fetch(&app, &validated_url).await?;
-    let response = client
-        .get(validated_url)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Failed to fetch image: {}", describe_send_error(&e))))?;
-
-    if !response.status().is_success() {
-        return Err(AppError::Network(format!("HTTP {}", response.status())));
-    }
+    let request = client.get(validated_url).timeout(Duration::from_secs(30));
+    let response = send_ok(request, "fetch image").await?;
 
     let bytes = read_body_limited(response, MAX_IMAGE_SIZE, false).await?;
 
@@ -569,6 +555,17 @@ impl PublicOnlyResolver {
 
 const BLOCKED_PREFIX: &str = "Blocked a request to";
 
+/// Send a request, treating a non-2xx status as an error.
+async fn send_ok(request: reqwest::RequestBuilder, label: &str) -> Result<reqwest::Response> {
+    let response = request.send().await.map_err(|e| {
+        AppError::Network(format!("Failed to {label}: {}", describe_send_error(&e)))
+    })?;
+    if !response.status().is_success() {
+        return Err(AppError::Network(format!("HTTP {}", response.status())));
+    }
+    Ok(response)
+}
+
 /// reqwest reports a resolver refusal as a generic "error sending request",
 /// so dig the reason out of the source chain.
 fn describe_send_error(e: &reqwest::Error) -> String {
@@ -682,16 +679,8 @@ static SVG_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
 pub async fn fetch_svg(url: String) -> Result<String> {
     let url = validate_url(&url)?;
     ensure_public_url(&url).await?;
-    let response = SVG_CLIENT
-        .get(url)
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Failed to fetch SVG: {}", describe_send_error(&e))))?;
-
-    if !response.status().is_success() {
-        return Err(AppError::Network(format!("HTTP {}", response.status())));
-    }
+    let request = SVG_CLIENT.get(url).timeout(Duration::from_secs(15));
+    let response = send_ok(request, "fetch SVG").await?;
 
     let content_type = response
         .headers()

@@ -337,21 +337,24 @@ pub struct ComrakDiagnostic {
 // would block the main thread as a sync command
 #[tauri::command]
 pub async fn validate_markdown(content: String) -> Result<Vec<ComrakDiagnostic>> {
-    use comrak::{parse_document, Arena, Options};
+    super::spawn_blocking(move || {
+        use comrak::{parse_document, Arena, Options};
 
-    let arena = Arena::new();
-    let options = Options::default();
-    let root = parse_document(&arena, &content, &options);
+        let arena = Arena::new();
+        let options = Options::default();
+        let root = parse_document(&arena, &content, &options);
 
-    let mut diagnostics = Vec::new();
+        let mut diagnostics = Vec::new();
 
-    check_html_blocks(root, &mut diagnostics);
-    check_link_nesting(root, &mut diagnostics);
-    check_list_continuation(root, &mut diagnostics);
-    check_blockquote_boundary(root, &mut diagnostics);
+        check_html_blocks(root, &mut diagnostics);
+        check_link_nesting(root, &mut diagnostics);
+        check_list_continuation(root, &mut diagnostics);
+        check_blockquote_boundary(root, &mut diagnostics);
 
-    diagnostics.sort_by_key(|d| d.line);
-    Ok(diagnostics)
+        diagnostics.sort_by_key(|d| d.line);
+        Ok(diagnostics)
+    })
+    .await
 }
 
 /// Detect HTML blocks that may unintentionally swallow Markdown content.

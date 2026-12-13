@@ -170,22 +170,9 @@ pub async fn crawl_save(
 
     for page in &pages {
         let file_path = unique_path(url_to_filepath(&page.url, &base), &paths);
-        if let Some(parent) = std::path::Path::new(&file_path).parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(|e| AppError::Io(format!("Failed to create directory: {e}")))?;
-        }
-        // Write beside the target and rename, so an interrupted save never
-        // leaves a truncated page where a complete one used to be.
-        let tmp_path = format!("{file_path}.tmp-{}", std::process::id());
-        let written = match tokio::fs::write(&tmp_path, &page.markdown).await {
-            Ok(()) => tokio::fs::rename(&tmp_path, &file_path).await,
-            Err(e) => Err(e),
-        };
-        if let Err(e) = written {
-            let _ = tokio::fs::remove_file(&tmp_path).await;
-            return Err(AppError::Io(format!("Failed to write {file_path}: {e}")));
-        }
+        crate::util::write_atomic(std::path::Path::new(&file_path), page.markdown.as_bytes())
+            .await
+            .map_err(|e| AppError::Io(format!("Failed to write {file_path}: {e}")))?;
         saved_count += 1;
         paths.push(file_path);
     }

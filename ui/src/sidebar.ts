@@ -9,6 +9,7 @@ import {
   IMAGE_EXTENSIONS,
   isWithin,
   MD_EXTENSIONS,
+  rebasePath,
   relativeToRoot,
   SYSTEM_OPEN_EXTENSIONS,
 } from "./path-utils.ts";
@@ -1212,12 +1213,11 @@ const FILE_ICONS = {
   other: "file",
 } as const satisfies Record<string, IconName>;
 
-function fileKind(ext: string): keyof typeof FILE_ICONS {
-  switch (ext.toLowerCase()) {
-    case "md":
-    case "markdown":
-    case "mdx":
-      return "markdown";
+function fileKind(extension: string): keyof typeof FILE_ICONS {
+  const ext = extension.toLowerCase();
+  if (MD_EXTENSIONS.has(ext)) return "markdown";
+  if (IMAGE_EXTENSIONS.has(ext)) return "image";
+  switch (ext) {
     case "json":
     case "toml":
     case "yaml":
@@ -1228,13 +1228,6 @@ function fileKind(ext: string): keyof typeof FILE_ICONS {
     case "rs":
     case "py":
       return "code";
-    case "jpg":
-    case "jpeg":
-    case "png":
-    case "gif":
-    case "webp":
-    case "svg":
-      return "image";
     case "pdf":
       return "pdf";
     default:
@@ -1390,17 +1383,14 @@ export async function handleExternalFileDrop(files: File[], targetDir: string) {
   if (copiedCount > 0) await expandAndRefresh(targetDir);
 }
 
-/** Carry tags, selection, and expanded folders over to an entry's new path. */
+/** Carry selection and expanded folders over to an entry's new path (tags are remapped by the caller). */
 function remapRenamedEntry(from: string, to: string) {
-  renameFileTags(from, to);
   if (selectedPaths.delete(from)) selectedPaths.add(to);
-  expandedDirs = new Set(
-    [...expandedDirs].map((p) => (isWithin(p, from) ? to + p.slice(from.length) : p)),
-  );
+  expandedDirs = new Set([...expandedDirs].map((p) => rebasePath(p, from, to) ?? p));
 }
 
 async function moveEntries(sourcePaths: Set<string>, targetDirPath: string) {
-  let anyMoved = false;
+  const moved: [string, string][] = [];
   for (const sourcePath of sourcePaths) {
     const fileName = basename(sourcePath);
     if (!fileName) continue;
@@ -1410,12 +1400,14 @@ async function moveEntries(sourcePaths: Set<string>, targetDirPath: string) {
       await invoke("rename_entry", { from: sourcePath, to: newPath });
       remapRenamedEntry(sourcePath, newPath);
       onEntryRename?.(sourcePath, newPath);
-      anyMoved = true;
+      moved.push([sourcePath, newPath]);
     } catch (e) {
       message(`Failed to move "${fileName}": ${e}`, { kind: "error" });
     }
   }
-  if (anyMoved) await expandAndRefresh(targetDirPath);
+  if (moved.length === 0) return;
+  renameFileTags(moved);
+  await expandAndRefresh(targetDirPath);
 }
 
 // --- Context Menu ---
@@ -1701,6 +1693,7 @@ function promptRename(entry: DirEntry) {
       const newPath = `${parentDir}/${newName}`;
       await invoke("rename_entry", { from: entry.path, to: newPath });
       remapRenamedEntry(entry.path, newPath);
+      renameFileTags([[entry.path, newPath]]);
       saveState();
       await refreshTree();
       onEntryRename?.(entry.path, newPath);

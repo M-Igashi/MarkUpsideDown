@@ -63,7 +63,6 @@ export interface DocumentStructure {
   lists: ListBlock[];
   frontmatter: FrontmatterInfo | null;
   stats: DocumentStats;
-  anchors: Set<string>;
   codeRanges: [number, number][];
 }
 
@@ -83,6 +82,38 @@ function headingToAnchor(text: string): string {
     .toLowerCase()
     .replace(/[^\w\s-]/g, "")
     .replace(/\s+/g, "-");
+}
+
+export type Align = "left" | "right" | "center" | "none";
+
+/** True for a separator-row cell such as `---`, `:--`, or `:-:`. */
+export function isSeparatorCell(cell: string): boolean {
+  return /^:?-+:?$/.test(cell.trim());
+}
+
+/** Extract alignment from a separator cell (e.g. `:---:` → "center"). */
+export function cellAlignment(cell: string): Align {
+  const t = cell.trim();
+  const left = t.startsWith(":");
+  const right = t.endsWith(":");
+  if (left && right) return "center";
+  if (right) return "right";
+  if (left) return "left";
+  return "none";
+}
+
+/** Build a separator cell with proper alignment markers for a given width. */
+export function formatSepCell(align: Align, width: number): string {
+  switch (align) {
+    case "left":
+      return ":" + "-".repeat(width - 1);
+    case "right":
+      return "-".repeat(width - 1) + ":";
+    case "center":
+      return ":" + "-".repeat(width - 2) + ":";
+    default:
+      return "-".repeat(width);
+  }
 }
 
 /** Split a table row on unescaped `|` outside of inline code spans. */
@@ -202,17 +233,19 @@ export function parseHeadings(lines: string[], codeRanges: [number, number][]): 
   return headings;
 }
 
+/** Inline Markdown link `[text](target)`; global, so reset `lastIndex` before each line. */
+export const LINK_PATTERN = /\[([^\]]*)\]\(([^)]*)\)/g;
+
 /** Parse all links from lines. */
 function parseLinks(lines: string[], codeRanges: [number, number][], anchors: Set<string>): Link[] {
   const links: Link[] = [];
-  const linkPattern = /\[([^\]]*)\]\(([^)]*)\)/g;
 
   for (let i = 0; i < lines.length; i++) {
     if (isInCodeBlock(i, codeRanges)) continue;
 
     let match;
-    linkPattern.lastIndex = 0;
-    while ((match = linkPattern.exec(lines[i])) !== null) {
+    LINK_PATTERN.lastIndex = 0;
+    while ((match = LINK_PATTERN.exec(lines[i])) !== null) {
       const target = match[2].trim();
       let type: Link["type"];
       let valid: boolean | undefined;
@@ -254,9 +287,7 @@ function parseTables(lines: string[], codeRanges: [number, number][]): TableInfo
     const colCounts = tableLines.map((line) => splitTableCells(line).length);
 
     const headerCols = colCounts[0];
-    const hasSeparator = splitTableCells(tableLines[1]).every((cell) =>
-      /^\s*:?-+:?\s*$/.test(cell),
-    );
+    const hasSeparator = splitTableCells(tableLines[1]).every(isSeparatorCell);
 
     const columnMismatch = colCounts.some((c) => c !== headerCols);
 
@@ -317,7 +348,7 @@ export function parseFrontmatter(lines: string[]): FrontmatterInfo | null {
 }
 
 /** Parse list blocks from lines. */
-export function parseLists(lines: string[], codeRanges: [number, number][]): ListBlock[] {
+function parseLists(lines: string[], codeRanges: [number, number][]): ListBlock[] {
   const lists: ListBlock[] = [];
   let i = 0;
 
@@ -392,7 +423,6 @@ export function getDocumentStructure(text: string): DocumentStructure {
     tables,
     lists,
     frontmatter,
-    anchors,
     codeRanges,
     stats: {
       wordCount,

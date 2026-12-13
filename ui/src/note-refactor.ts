@@ -1,11 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import {
-  basename,
-  dirname,
-  buildRelativePath,
-  encodeLinkPath,
-  escapeLinkText,
-} from "./path-utils.ts";
+import { basename, dirname, markdownLinkTo } from "./path-utils.ts";
 import { writeTextFile } from "./html-utils.ts";
 
 const { save } = window.__TAURI__.dialog;
@@ -60,16 +54,7 @@ export async function extractToNewNote() {
   try {
     await writeTextFile(newPath, selectedText);
 
-    // Build relative link
-    const newName = basename(newPath).replace(/\.md$/, "");
-    let relativePath: string;
-    if (currentPath) {
-      relativePath = buildRelativePath(currentPath, newPath);
-    } else {
-      relativePath = basename(newPath);
-    }
-
-    const link = `[${escapeLinkText(newName)}](${encodeLinkPath(relativePath)})`;
+    const link = markdownLinkTo(currentPath, newPath);
     editor.dispatch({
       changes: { from: sel.from, to: sel.to, insert: link },
       selection: { anchor: sel.from + link.length },

@@ -127,17 +127,11 @@ async fn read(root: &Path) -> TagsData {
     }
 }
 
-/// Write through a temporary file so a reader never sees half a file.
 async fn write(root: &Path, data: &TagsData) -> Result<()> {
-    let path = tags_file(root);
-    let io = |what: &str, e: std::io::Error| AppError::Io(format!("Failed to {what}: {e}"));
-    if let Some(dir) = path.parent() {
-        tokio::fs::create_dir_all(dir).await.map_err(|e| io("create directory", e))?;
-    }
     let json = serde_json::to_string_pretty(data).map_err(|e| AppError::Io(e.to_string()))?;
-    let tmp = path.with_extension("json.tmp");
-    tokio::fs::write(&tmp, json).await.map_err(|e| io("write tags", e))?;
-    tokio::fs::rename(&tmp, &path).await.map_err(|e| io("write tags", e))
+    crate::util::write_atomic(&tags_file(root), json.as_bytes())
+        .await
+        .map_err(|e| AppError::Io(format!("Failed to write tags: {e}")))
 }
 
 static TAGS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

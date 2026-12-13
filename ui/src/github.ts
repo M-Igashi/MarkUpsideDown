@@ -139,10 +139,8 @@ export function toRemoteRef(repo: string, kind: GhKind, detail: GhItemDetail): R
  * as `expectedBody`, so an edit made on GitHub in the meantime is reported
  * instead of silently overwritten.
  */
-export async function pushRemoteTab(
-  tab: Tab,
-  content: string,
-): Promise<{ document: string; detail: GhItemDetail }> {
+/** Push a remote tab's title and body to GitHub; returns the refreshed document. */
+export async function pushRemoteTab(tab: Tab, content: string): Promise<string> {
   const remote = tab.remote;
   if (!remote) throw new Error("Tab is not backed by a remote item");
 
@@ -158,12 +156,9 @@ export async function pushRemoteTab(
     expectedBody,
   });
 
-  return { document: buildDocument(detail), detail };
+  return buildDocument(detail);
 }
 
-export async function reloadRemoteTab(
-  remote: RemoteRef,
-): Promise<{ document: string; detail: GhItemDetail }> {
-  const detail = await ghView(remote.repo, remote.kind, remote.number);
-  return { document: buildDocument(detail), detail };
+export async function reloadRemoteTab(remote: RemoteRef): Promise<string> {
+  return buildDocument(await ghView(remote.repo, remote.kind, remote.number));
 }

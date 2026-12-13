@@ -135,15 +135,12 @@ import {
 } from "./markdown-commands.ts";
 import {
   basename,
-  buildRelativePath,
-  encodeLinkPath,
-  escapeLinkText,
   getExtension,
+  markdownLinkTo,
   MD_EXTENSIONS,
   relativeToRoot,
   resolveRelativePath,
   SYSTEM_OPEN_EXTENSIONS,
-  stripExtension,
 } from "./path-utils.ts";
 import { getStorageBool, setStorageBool } from "./storage-utils.ts";
 import {
@@ -465,7 +462,7 @@ function initStatusBar() {
     if (!url) return;
     if (await copyText(url)) statusEl.textContent = "Public URL copied";
   });
-  onClick("status-worker", () => document.getElementById("btn-settings")!.click());
+  onClick("status-worker", openSettings);
   window.addEventListener(WORKER_STATUS_EVENT, updateWorkerStatus);
   updateWorkerStatus();
   setTimeout(refreshWorkerHealth, 1500);
@@ -620,14 +617,15 @@ onClick("btn-copy", (button) =>
 onClick("btn-publish", (button) => showDropdown(button, publishMenu()));
 onClick("btn-present", () => startPresentation(editor.state.doc.toString()));
 onClick("btn-palette", () => toggleCommandPalette());
-onClick("btn-settings", () => {
+function openSettings() {
   showSettings({
     onSave: (url: string) => {
       statusEl.textContent = url ? `Worker URL: ${url}` : "Worker URL cleared";
       updatePublishButton();
     },
   });
-});
+}
+onClick("btn-settings", openSettings);
 
 initStatusBar();
 
@@ -749,12 +747,7 @@ cmScroller.addEventListener("drop", (e) => {
     e.stopPropagation();
     const pos =
       editor.posAtCoords({ x: e.clientX, y: e.clientY }) ?? editor.state.selection.main.head;
-    const currentFile = getCurrentFilePath();
-    const fileName = stripExtension(basename(imagePath));
-    const relativePath = currentFile
-      ? buildRelativePath(currentFile, imagePath)
-      : basename(imagePath);
-    const imageLink = `![${escapeLinkText(fileName)}](${encodeLinkPath(relativePath)})`;
+    const imageLink = `!${markdownLinkTo(getCurrentFilePath(), imagePath)}`;
     editor.dispatch({
       changes: { from: pos, insert: imageLink },
       selection: { anchor: pos + imageLink.length },
@@ -1302,7 +1295,7 @@ setTabsProjectRoot(getRootPath());
 async function reloadTab(tab: Tab) {
   if (tab.remote) {
     try {
-      const { document: doc } = await reloadRemoteTab(tab.remote);
+      const doc = await reloadRemoteTab(tab.remote);
       setTabContent(tab.id, doc);
       markTabSaved(tab.id);
       if (getActiveTab()?.id === tab.id) loadContent(doc);
@@ -1650,12 +1643,7 @@ registerCommands([
     id: "app.settings",
     label: "Open Settings",
     category: "App",
-    run: () =>
-      showSettings({
-        onSave: (url: string) => {
-          statusEl.textContent = url ? `Worker URL: ${url}` : "Worker URL cleared";
-        },
-      }),
+    run: openSettings,
   },
 ]);
 

@@ -1,6 +1,6 @@
 import { KEY_TABS, windowKey } from "./storage-keys.ts";
 import { getStorageJson } from "./storage-utils.ts";
-import { basename, isWithin } from "./path-utils.ts";
+import { basename, isWithin, rebasePath } from "./path-utils.ts";
 import { icon } from "./icons.ts";
 
 // --- Types ---
@@ -134,6 +134,8 @@ export function initTabs(
   if (activeTab) onTabSwitch?.(activeTab);
 }
 
+let lastSavedState = "";
+
 function saveState(exclude?: Set<Tab>): void {
   const kept = exclude ? tabs.filter((t) => !exclude.has(t)) : tabs;
   const data = JSON.stringify({
@@ -151,6 +153,10 @@ function saveState(exclude?: Set<Tab>): void {
   });
   // Save to project-specific key and the window-scoped global key
   const projectKey = tabsKey(currentProjectRoot);
+  // Content updates of file-backed tabs serialize to the same JSON; skip the rewrite
+  const stamp = `${projectKey}\n${data}`;
+  if (stamp === lastSavedState) return;
+  lastSavedState = stamp;
   localStorage.setItem(windowKey(projectKey), data);
   if (projectKey !== KEY_TABS) {
     localStorage.setItem(windowKey(KEY_TABS), data);
@@ -388,16 +394,11 @@ export function getDirtyFileTabs(): Tab[] {
 export function updateTabPath(oldPath: string, newPath: string): void {
   let changed = false;
   for (const tab of tabs) {
-    if (!tab.path) continue;
-    if (tab.path === oldPath) {
-      tab.path = newPath;
-      tab.name = basename(newPath);
-      changed = true;
-    } else if (tab.path.startsWith(oldPath + "/")) {
-      tab.path = newPath + tab.path.substring(oldPath.length);
-      tab.name = basename(tab.path) || tab.name;
-      changed = true;
-    }
+    const rebased = tab.path && rebasePath(tab.path, oldPath, newPath);
+    if (!rebased) continue;
+    tab.path = rebased;
+    tab.name = basename(rebased);
+    changed = true;
   }
   if (changed) {
     renderTabs();

@@ -20,9 +20,7 @@ import { indexDocument } from "./semantic-search.ts";
 import { getActiveTab, isTabDirty, markTabSaved, setTabContent, updateActiveTab } from "./tabs.ts";
 import type { Tab } from "./tabs.ts";
 import { pushRemoteTab } from "./github.ts";
-import { isReloadPromptOpen, suppressNext } from "./file-watcher.ts";
-
-import { writeTextFile } from "./html-utils.ts";
+import { isReloadPromptOpen, writeOwnFile } from "./file-watcher.ts";
 
 const { invoke } = window.__TAURI__.core;
 const { open, save, confirm, message } = window.__TAURI__.dialog;
@@ -87,15 +85,18 @@ export function initFileOps(deps: {
 
 // --- Title extraction ---
 
-function extractTitle(content: string): string | undefined {
-  const match = content.match(/^#\s+(.+)/m);
-  if (!match) return undefined;
-  const raw = match[1].trim();
-  const sanitized = raw
+/** Strip characters that are not allowed in file names and cap the length. */
+function safeFileStem(s: string): string {
+  return s
     .slice(0, 80)
     .replace(/[/\\:*?"<>|]/g, "")
     .trim();
-  return sanitized || undefined;
+}
+
+function extractTitle(content: string): string | undefined {
+  const match = content.match(/^#\s+(.+)/m);
+  if (!match) return undefined;
+  return safeFileStem(match[1].trim()) || undefined;
 }
 
 function suggestFilename(): string | undefined {
@@ -103,11 +104,7 @@ function suggestFilename(): string | undefined {
   if (!tab || tab.path) return undefined;
   const name = tab.name;
   if (!name || name === "Untitled") return undefined;
-  const safe = name
-    .slice(0, 80)
-    .replace(/[/\\:*?"<>|]/g, "")
-    .trim()
-    .replace(/\s+/g, "-");
+  const safe = safeFileStem(name).replace(/\s+/g, "-");
   if (!safe) return undefined;
   const root = getRootPath();
   return root ? `${root}/${safe}.md` : `${safe}.md`;
@@ -122,7 +119,7 @@ async function saveRemoteTab(content: string) {
   const label = tab.name;
   statusEl.textContent = `Saving ${label} to GitHub…`;
   try {
-    const { document: updated } = await pushRemoteTab(tab, content);
+    const updated = await pushRemoteTab(tab, content);
     // GitHub may normalize the body, and comments may have moved on. Adopt the
     // round-tripped document so the next save compares against the truth, but
     // keep anything typed while the push was in flight (the tab stays dirty).
@@ -151,8 +148,7 @@ export async function saveFile() {
   try {
     const content = editor.state.doc.toString();
     if (currentFilePath) {
-      suppressNext(currentFilePath);
-      await writeTextFile(currentFilePath, content);
+      await writeOwnFile(currentFilePath, content);
       if (activeTab) markTabSaved(activeTab.id, content);
     } else {
       const suggested = suggestFilename();
@@ -161,8 +157,7 @@ export async function saveFile() {
         filters: [{ name: "Markdown", extensions: ["md"] }],
       });
       if (path) {
-        suppressNext(path);
-        await writeTextFile(path, content);
+        await writeOwnFile(path, content);
         if (activeTab && getActiveTab()?.id === activeTab.id) {
           updateActiveTab({ path, name: basename(path) });
           markTabSaved(activeTab.id, content);
@@ -198,8 +193,7 @@ export async function autoSave() {
   const content = editor.state.doc.toString();
   if (content !== tab.content) return;
   try {
-    suppressNext(currentFilePath);
-    await writeTextFile(currentFilePath, content);
+    await writeOwnFile(currentFilePath, content);
     markTabSaved(tab.id, content);
     if (getRootPath()) refreshGitAfterAutoSave(currentFilePath);
   } catch (e) {
@@ -212,8 +206,7 @@ export async function saveTabToDisk(tab: Tab): Promise<boolean> {
   if (!tab.path || !isTabDirty(tab)) return true;
   const content = tab.content;
   try {
-    suppressNext(tab.path);
-    await writeTextFile(tab.path, content);
+    await writeOwnFile(tab.path, content);
     markTabSaved(tab.id, content);
     if (getRootPath()) refreshGitAfterAutoSave(tab.path);
     return true;

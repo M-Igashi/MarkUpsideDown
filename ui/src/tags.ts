@@ -84,8 +84,11 @@ function toRelPath(absPath: string): string {
   return currentRootPath ? relativeToRoot(currentRootPath, absPath) : absPath;
 }
 
-export function renameFileTags(oldPath: string, newPath: string): void {
-  update([{ op: "rename_path", from: toRelPath(oldPath), to: toRelPath(newPath) }]);
+/** Carry tags over renamed or moved entries, as `[from, to]` absolute path pairs. */
+export function renameFileTags(moves: [string, string][]): void {
+  update(
+    moves.map(([from, to]) => ({ op: "rename_path", from: toRelPath(from), to: toRelPath(to) })),
+  );
 }
 
 export function deleteFileTags(paths: string[]): void {

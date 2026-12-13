@@ -103,12 +103,8 @@ pub(crate) fn setup_gui_env(cmd: &mut Command) {
     }
 }
 
-fn run_wrangler(
-    args: &[&str],
-    cwd: Option<&Path>,
-    timeout_secs: u64,
-    env: &[(&str, &str)],
-) -> Result<String, String> {
+/// A `wrangler` command with piped output and the GUI app's PATH.
+fn wrangler_command(args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut cmd = Command::new("wrangler");
     cmd.args(args)
         .stdout(Stdio::piped())
@@ -121,10 +117,20 @@ fn run_wrangler(
     for &(key, val) in env {
         cmd.env(key, val);
     }
+    setup_gui_env(&mut cmd);
+    cmd
+}
+
+fn run_wrangler(
+    args: &[&str],
+    cwd: Option<&Path>,
+    timeout_secs: u64,
+    env: &[(&str, &str)],
+) -> Result<String, String> {
+    let mut cmd = wrangler_command(args, env);
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    setup_gui_env(&mut cmd);
 
     let child = cmd.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -566,16 +572,9 @@ fn set_wrangler_secret(
     account_id: Option<&str>,
     worker_name: &str,
 ) -> Result<(), String> {
-    let mut cmd = Command::new("wrangler");
-    cmd.args(["secret", "put", name, "--name", worker_name])
-        .env_remove("CLOUDFLARE_API_TOKEN")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(id) = account_id {
-        cmd.env("CLOUDFLARE_ACCOUNT_ID", id);
-    }
-    setup_gui_env(&mut cmd);
+    let env: Vec<_> = account_id.map(|id| ("CLOUDFLARE_ACCOUNT_ID", id)).into_iter().collect();
+    let mut cmd = wrangler_command(&["secret", "put", name, "--name", worker_name], &env);
+    cmd.stdin(Stdio::piped());
     let mut child = cmd.spawn()
         .map_err(|e| format!("Failed to run wrangler secret put: {e}"))?;
 
