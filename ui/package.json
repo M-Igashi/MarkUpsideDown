@@ -20,7 +20,7 @@
     "highlight.js": "^11.13.0",
     "idiomorph": "^0.8.0",
     "katex": "^0.19.1",
-    "marked": "^18.4.2",
+    "marked": "^18.4.4",
     "mermaid": "^12.4.1"
   },
   "devDependencies": {
